@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>yhangry · UK Requests Heatmap</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;background:#0d0f18;color:#e2e4ed;height:100vh;display:flex;flex-direction:column;overflow:hidden}
+header{padding:11px 18px;background:#131620;border-bottom:1px solid #1e2235;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;flex-shrink:0}
+.brand{display:flex;align-items:center;gap:9px}
+.dot{width:7px;height:7px;background:#ff6b35;border-radius:50%}
+h1{font-size:14px;font-weight:600;color:#fff;letter-spacing:-.2px}
+.sub{font-size:11px;color:#4b5370;margin-top:1px}
+.controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pills{display:flex;gap:6px}
+.pill{background:#1a1d2e;border:1px solid #1e2235;border-radius:5px;padding:4px 11px;font-size:11px;color:#6b7490}
+.pill b{color:#e2e4ed}
+.badge{background:#1a1d2e;border:1px solid #1e2235;border-radius:5px;padding:4px 11px;font-size:11px;color:#4b5370}
+.main{flex:1;display:flex;overflow:hidden}
+#mapWrap{flex:1;position:relative;overflow:hidden}
+svg#map{width:100%;height:100%}
+.sidebar{width:180px;flex-shrink:0;background:#131620;border-left:1px solid #1e2235;padding:14px 13px;overflow-y:auto;display:flex;flex-direction:column;gap:14px}
+.s-title{font-size:9px;color:#4b5370;text-transform:uppercase;letter-spacing:.9px;font-weight:600;margin-bottom:7px}
+.heat-bar{height:5px;border-radius:3px;background:linear-gradient(to right,#1e9cff,#8b5cf6,#ef4444,#ff6b35);margin-bottom:3px}
+.heat-labels{display:flex;justify-content:space-between;font-size:9px;color:#4b5370}
+.ti{display:flex;align-items:center;gap:7px;margin-bottom:6px}
+.ti-dot{border-radius:50%;flex-shrink:0;background:#ff6b35;opacity:.85}
+.ti-name{font-size:10px;color:#c4c8d8;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ti-c{font-size:10px;color:#6b7490;flex-shrink:0;min-width:22px;text-align:right}
+.info-box{background:#1a1d2e;border:1px solid #1e2235;border-radius:7px;padding:9px 11px}
+.info-box p{font-size:10px;color:#6b7490;line-height:1.6}
+.info-box b{color:#e2e4ed}
+.tooltip{position:absolute;background:#13162055;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid #1e2235;border-radius:7px;padding:8px 11px;font-size:11px;pointer-events:none;display:none;z-index:100;min-width:140px;box-shadow:0 4px 16px rgba(0,0,0,.5)}
+.tooltip .t-name{font-weight:600;color:#fff;margin-bottom:3px}
+.tooltip .t-count{color:#ff6b35;font-weight:600}
+.tooltip .t-pct{color:#6b7490;font-size:10px;margin-top:1px}
+.map-path{fill:#1a1d2e;stroke:#252840;stroke-width:.5}
+.bubble{fill:#ff6b35;fill-opacity:.18;stroke:#ff6b35;stroke-width:1;cursor:pointer;transition:fill-opacity .15s}
+.bubble:hover{fill-opacity:.35}
+.no-data{fill:#13162066;stroke:none}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="dot"></div>
+    <div>
+      <h1>UK Requests Heatmap</h1>
+      <div class="sub">active=1 · deleted_at IS NULL · last 12 months · country_id=228</div>
+    </div>
+  </div>
+  <div class="controls">
+    <div class="pills">
+      <div class="pill">Requests <b id="sTotal">—</b></div>
+      <div class="pill">Locations <b id="sLocs">—</b></div>
+      <div class="pill">Top city <b id="sTop">—</b></div>
+    </div>
+    <div class="badge" id="sBadge">Apr 2025 – Apr 2026</div>
+  </div>
+</header>
+
+<div class="main">
+  <div id="mapWrap">
+    <svg id="map" viewBox="0 0 500 780"></svg>
+    <div class="tooltip" id="tt">
+      <div class="t-name" id="ttName"></div>
+      <div class="t-count" id="ttCount"></div>
+      <div class="t-pct" id="ttPct"></div>
+    </div>
+  </div>
+  <div class="sidebar">
+    <div>
+      <div class="s-title">Intensity scale</div>
+      <div class="heat-bar"></div>
+      <div class="heat-labels"><span>Fewer</span><span>More</span></div>
+    </div>
+    <div>
+      <div class="s-title">Top locations</div>
+      <div id="topList"></div>
+    </div>
+    <div class="info-box">
+      <p><b>Filters applied</b><br>active = 1<br>not deleted<br>placed in last 12 months<br>UK only (id=228)</p>
+    </div>
+  </div>
+</div>
+
+<script>
+const DATA = [{"n":"London","lat":51.5069,"lng":-0.12612,"c":407},{"n":"Bath","lat":51.38231,"lng":-2.35794,"c":255},{"n":"Cotswold","lat":51.79497,"lng":-1.88389,"c":210},{"n":"Manchester","lat":53.47869,"lng":-2.24384,"c":146},{"n":"York","lat":53.9618,"lng":-1.08208,"c":113},{"n":"Bristol","lat":51.45265,"lng":-2.59966,"c":86},{"n":"Brighton and Hove","lat":50.82303,"lng":-0.14198,"c":77},{"n":"Liverpool","lat":53.4091,"lng":-2.97715,"c":74},{"n":"Windermere","lat":54.37956,"lng":-2.905,"c":68},{"n":"Birmingham","lat":52.47891,"lng":-1.9015,"c":68},{"n":"Oxford","lat":51.75151,"lng":-1.25616,"c":63},{"n":"Cheltenham","lat":51.90029,"lng":-2.0753,"c":60},{"n":"Cirencester area","lat":51.64843,"lng":-1.96887,"c":55},{"n":"Leeds","lat":53.80048,"lng":-1.54873,"c":54},{"n":"Somerset","lat":51.06346,"lng":-2.75467,"c":52},{"n":"Norfolk","lat":52.61397,"lng":0.8864,"c":50},{"n":"Kent","lat":51.09283,"lng":0.83925,"c":46},{"n":"Glasgow","lat":55.86369,"lng":-4.2356,"c":45},{"n":"Bournemouth","lat":50.7204,"lng":-1.87531,"c":44},{"n":"Cardiff","lat":51.47953,"lng":-3.1756,"c":43},{"n":"Devon","lat":50.77721,"lng":-3.99946,"c":41},{"n":"Cambridge","lat":52.20443,"lng":0.12134,"c":41},{"n":"City of London","lat":51.51386,"lng":-0.09068,"c":38},{"n":"Essex","lat":51.76684,"lng":0.47578,"c":38},{"n":"Dorset","lat":50.73907,"lng":-2.33824,"c":37},{"n":"Cornwall","lat":50.50363,"lng":-4.6525,"c":37},{"n":"Wiltshire","lat":51.24627,"lng":-1.99221,"c":34},{"n":"Norwich","lat":52.62846,"lng":1.29513,"c":34},{"n":"Isle of Wight","lat":50.69385,"lng":-1.30473,"c":31},{"n":"Anglesey","lat":53.26532,"lng":-4.42914,"c":31},{"n":"Matlock","lat":53.13867,"lng":-1.55308,"c":31},{"n":"Edinburgh","lat":55.9534,"lng":-3.18768,"c":30},{"n":"Canterbury","lat":51.27912,"lng":1.08062,"c":30},{"n":"Whitby","lat":54.48491,"lng":-0.61539,"c":30},{"n":"North Norfolk","lat":52.91244,"lng":1.04691,"c":28},{"n":"Margate","lat":51.38689,"lng":1.38254,"c":28},{"n":"Rye","lat":50.95056,"lng":0.73532,"c":27},{"n":"Bowness-on-Windermere","lat":54.36452,"lng":-2.91823,"c":27},{"n":"Keswick","lat":54.60144,"lng":-3.13719,"c":27},{"n":"Chipping Norton","lat":51.94085,"lng":-1.54438,"c":26},{"n":"Lincoln","lat":53.23454,"lng":-0.53681,"c":26},{"n":"Harrogate","lat":53.99354,"lng":-1.54155,"c":26},{"n":"Somerset W&T","lat":51.01927,"lng":-3.10592,"c":26},{"n":"Wales","lat":52.13066,"lng":-3.78371,"c":25},{"n":"Chester","lat":53.18993,"lng":-2.89029,"c":25},{"n":"Gloucester","lat":51.86411,"lng":-2.24556,"c":25},{"n":"Taunton","lat":51.01289,"lng":-3.10693,"c":24},{"n":"Exeter","lat":50.72203,"lng":-3.5314,"c":24},{"n":"Nottingham","lat":52.95587,"lng":-1.14966,"c":23},{"n":"Henley-on-Thames","lat":51.53705,"lng":-0.90311,"c":23},{"n":"Greater London","lat":51.55699,"lng":-0.14118,"c":23},{"n":"Sheffield","lat":53.38224,"lng":-1.46701,"c":22},{"n":"Buxton","lat":53.25495,"lng":-1.9137,"c":22},{"n":"Plymouth","lat":50.36943,"lng":-4.14096,"c":21},{"n":"Herefordshire","lat":52.07652,"lng":-2.65442,"c":20},{"n":"Ambleside","lat":54.43247,"lng":-2.96173,"c":20},{"n":"Banbury","lat":52.0617,"lng":-1.33211,"c":20},{"n":"New Quay (Wales)","lat":52.21465,"lng":-4.35879,"c":19},{"n":"Suffolk","lat":52.27138,"lng":1.07215,"c":19},{"n":"Scarborough","lat":54.2814,"lng":-0.40051,"c":18},{"n":"Croydon","lat":51.37311,"lng":-0.09864,"c":18},{"n":"West Wittering","lat":50.78054,"lng":-0.89594,"c":18},{"n":"Saffron Walden","lat":52.02283,"lng":0.24433,"c":17},{"n":"Colchester","lat":51.88923,"lng":0.90109,"c":17},{"n":"Stratford-upon-Avon","lat":52.19228,"lng":-1.7049,"c":17},{"n":"Cheshire","lat":53.23263,"lng":-2.61032,"c":17},{"n":"West Sussex","lat":50.96987,"lng":-0.41596,"c":17},{"n":"Surrey","lat":51.26225,"lng":-0.46725,"c":17},{"n":"Shropshire","lat":52.70637,"lng":-2.74179,"c":16},{"n":"Northumberland","lat":55.20825,"lng":-2.07841,"c":16},{"n":"Chichester","lat":50.83592,"lng":-0.77751,"c":16},{"n":"Holt (Norfolk)","lat":52.90559,"lng":1.09164,"c":16},{"n":"Swansea","lat":51.61967,"lng":-3.94024,"c":16},{"n":"Worcester","lat":52.19253,"lng":-2.2197,"c":16},{"n":"Inverness","lat":57.47777,"lng":-4.22472,"c":16},{"n":"Conwy","lat":53.28084,"lng":-3.82844,"c":15},{"n":"Ipswich","lat":52.0566,"lng":1.15461,"c":15},{"n":"Windsor","lat":51.47933,"lng":-0.60893,"c":15},{"n":"Salisbury","lat":51.06983,"lng":-1.79503,"c":15},{"n":"Stamford","lat":52.65173,"lng":-0.47945,"c":15},{"n":"Leek","lat":53.10539,"lng":-2.01999,"c":15},{"n":"Newcastle upon Tyne","lat":54.97793,"lng":-1.60861,"c":15},{"n":"Aviemore","lat":57.1919,"lng":-3.8276,"c":14},{"n":"Chipping Campden","lat":52.04985,"lng":-1.78033,"c":14},{"n":"Reading","lat":51.4533,"lng":-0.97225,"c":14},{"n":"Salcombe","lat":50.23707,"lng":-3.76615,"c":14},{"n":"Southwold","lat":52.32578,"lng":1.68082,"c":14},{"n":"New Forest","lat":50.87588,"lng":-1.63277,"c":14},{"n":"Tenby","lat":51.67233,"lng":-4.70142,"c":14},{"n":"Huddersfield","lat":53.64404,"lng":-1.7807,"c":14},{"n":"Hereford","lat":52.05557,"lng":-2.71622,"c":14},{"n":"Derbyshire","lat":53.12232,"lng":-1.51368,"c":14},{"n":"Pembrokeshire","lat":51.87571,"lng":-4.93919,"c":13},{"n":"Padstow","lat":50.54121,"lng":-4.93968,"c":13},{"n":"Bakewell","lat":53.21266,"lng":-1.67421,"c":13},{"n":"Bridlington","lat":54.08225,"lng":-0.1895,"c":13},{"n":"Ludlow","lat":52.36727,"lng":-2.71767,"c":13},{"n":"Penrith","lat":54.6641,"lng":-2.75271,"c":13},{"n":"Belfast","lat":54.59728,"lng":-5.93012,"c":11},{"n":"East Sussex","lat":50.9286,"lng":0.27649,"c":12},{"n":"Cromer","lat":52.93088,"lng":1.30076,"c":12},{"n":"Fowey","lat":50.33465,"lng":-4.63408,"c":12},{"n":"North Devon","lat":51.07299,"lng":-3.89187,"c":12},{"n":"Tetbury","lat":51.63649,"lng":-2.15804,"c":12},{"n":"Bromley","lat":51.40323,"lng":0.0167,"c":12},{"n":"Looe","lat":50.353,"lng":-4.45286,"c":11},{"n":"Hampshire","lat":51.08952,"lng":-1.21684,"c":11},{"n":"Winchester","lat":51.06122,"lng":-1.30955,"c":11}];
+
+// Mercator projection fitted to UK bounds
+// lat: 49.5–61, lng: -8 to 2 → viewBox 0 0 500 780
+function project(lat, lng) {
+  const latMin=49.5, latMax=61.2, lngMin=-8.2, lngMax=2.0;
+  const W=500, H=780;
+  const x = (lng - lngMin) / (lngMax - lngMin) * W;
+  // mercator y
+  const toRad = d => d * Math.PI / 180;
+  const mercY = l => Math.log(Math.tan(Math.PI/4 + toRad(l)/2));
+  const yMin = mercY(latMin), yMax = mercY(latMax);
+  const y = H - (mercY(lat) - yMin) / (yMax - yMin) * H;
+  return [x, y];
+}
+
+const svg = document.getElementById('map');
+const tt = document.getElementById('tt');
+const mapWrap = document.getElementById('mapWrap');
+
+// Draw a simple UK outline using SVG path (pre-projected approximate outline)
+// Using geographic coordinates that will be projected by our function
+const UK_OUTLINE = [
+  // Great Britain mainland + rough coastline points [lng, lat]
+  [-5.7,50.0],[-5.0,50.0],[-4.2,50.2],[-3.5,50.3],[-3.1,50.4],[-2.8,50.6],[-2.4,50.7],[-1.9,50.7],
+  [-1.4,50.8],[-0.9,50.8],[-0.2,50.8],[0.5,50.9],[1.3,51.1],[1.4,51.4],[1.1,51.5],[0.8,51.5],
+  [0.5,51.5],[0.2,51.7],[0.7,52.0],[1.7,52.5],[1.8,52.9],[1.6,53.0],[0.4,53.5],[0.1,53.7],
+  [-0.1,53.8],[-0.1,54.1],[-0.2,54.4],[0.0,54.6],[-1.2,55.0],[-1.6,55.1],[-2.0,55.5],[-2.1,55.8],
+  [-2.5,55.9],[-3.2,55.9],[-3.4,56.0],[-4.0,56.3],[-4.4,56.4],[-5.0,56.7],[-5.4,56.5],[-5.3,56.2],
+  [-4.8,56.0],[-4.5,55.8],[-5.0,55.6],[-5.3,55.4],[-5.0,55.0],[-4.6,54.6],[-3.5,54.5],[-3.1,54.1],
+  [-3.1,53.6],[-3.1,53.3],[-3.3,53.1],[-3.2,52.8],[-3.2,52.4],[-4.5,52.1],[-5.1,51.7],[-5.2,51.4],
+  [-4.5,51.2],[-4.1,51.2],[-3.6,51.2],[-3.3,51.4],[-3.0,51.6],[-2.7,51.6],[-2.5,51.5],
+  [-2.9,51.4],[-3.5,51.2],[-4.0,51.2],[-4.5,51.3],[-5.1,51.7],[-5.2,52.0],[-5.0,52.8],[-4.7,53.3],
+  [-3.3,53.6],[-3.3,53.2],[-2.8,53.0],[-3.0,52.6],[-3.2,52.3],[-4.0,51.8],[-4.7,51.7],[-5.1,51.6],
+  [-5.7,50.0]
+];
+
+// Draw background rectangle as "sea"
+const bg = document.createElementNS('http://www.w3.org/2000/svg','rect');
+bg.setAttribute('width','500'); bg.setAttribute('height','780');
+bg.setAttribute('fill','#0d0f18');
+svg.appendChild(bg);
+
+// Draw a simplified filled UK shape
+const pathEl = document.createElementNS('http://www.w3.org/2000/svg','path');
+const dParts = UK_OUTLINE.map((p, i) => {
+  const [x, y] = project(p[1], p[0]);
+  return (i===0?'M':'L') + x.toFixed(1) + ' ' + y.toFixed(1);
+});
+pathEl.setAttribute('d', dParts.join(' ') + ' Z');
+pathEl.setAttribute('class','map-path');
+svg.appendChild(pathEl);
+
+// Add a simple grid of reference points for context
+const gridLines = document.createElementNS('http://www.w3.org/2000/svg','g');
+gridLines.setAttribute('opacity','0.07');
+for(let lat=50;lat<=61;lat+=2){
+  const [x1,y1]=project(lat,-8.2), [x2,y2]=project(lat,2.0);
+  const l=document.createElementNS('http://www.w3.org/2000/svg','line');
+  l.setAttribute('x1',x1);l.setAttribute('y1',y1);l.setAttribute('x2',x2);l.setAttribute('y2',y2);
+  l.setAttribute('stroke','#fff');l.setAttribute('stroke-width','0.5');
+  gridLines.appendChild(l);
+}
+svg.appendChild(gridLines);
+
+// Compute totals
+const total = DATA.reduce((s,d)=>s+d.c,0);
+const maxC = DATA[0].c;
+document.getElementById('sTotal').textContent = total.toLocaleString();
+document.getElementById('sLocs').textContent = DATA.length;
+document.getElementById('sTop').textContent = DATA[0].n;
+
+// Draw bubbles
+DATA.forEach(d => {
+  const [cx, cy] = project(d.lat, d.lng);
+  const r = Math.max(3, Math.min(28, 3 + (d.c / maxC) * 25));
+  const circle = document.createElementNS('http://www.w3.org/2000/svg','circle');
+  circle.setAttribute('cx', cx.toFixed(1));
+  circle.setAttribute('cy', cy.toFixed(1));
+  circle.setAttribute('r', r.toFixed(1));
+  circle.setAttribute('class','bubble');
+  // colour by intensity
+  const ratio = d.c / maxC;
+  const hue = ratio > 0.5 ? `hsl(${20 - ratio*20},90%,55%)` : `hsl(${210 - ratio*120},80%,55%)`;
+  circle.setAttribute('stroke', hue);
+  circle.setAttribute('fill', hue);
+
+  circle.addEventListener('mouseenter', (e) => {
+    tt.style.display='block';
+    document.getElementById('ttName').textContent = d.n;
+    document.getElementById('ttCount').textContent = d.c.toLocaleString() + ' active requests';
+    document.getElementById('ttPct').textContent = ((d.c/total)*100).toFixed(1)+'% of UK total (last 12m)';
+  });
+  circle.addEventListener('mousemove', (e) => {
+    const rect = mapWrap.getBoundingClientRect();
+    let tx = e.clientX - rect.left + 14;
+    let ty = e.clientY - rect.top - 40;
+    if(tx + 160 > rect.width) tx = e.clientX - rect.left - 170;
+    tt.style.left = tx+'px'; tt.style.top = ty+'px';
+  });
+  circle.addEventListener('mouseleave', () => { tt.style.display='none'; });
+  svg.appendChild(circle);
+});
+
+// Label top 5
+DATA.slice(0,5).forEach(d => {
+  const [cx, cy] = project(d.lat, d.lng);
+  const txt = document.createElementNS('http://www.w3.org/2000/svg','text');
+  txt.setAttribute('x', cx.toFixed(1));
+  txt.setAttribute('y', (cy - (3 + (d.c/maxC)*25) - 3).toFixed(1));
+  txt.setAttribute('text-anchor','middle');
+  txt.setAttribute('font-size','8');
+  txt.setAttribute('fill','#9ca3b8');
+  txt.setAttribute('pointer-events','none');
+  txt.textContent = d.n;
+  svg.appendChild(txt);
+});
+
+// Top list sidebar
+const topList = document.getElementById('topList');
+DATA.slice(0,12).forEach(d => {
+  const size = Math.max(5, Math.min(14, 5 + (d.c/maxC)*9));
+  const ratio = d.c/maxC;
+  const hue = ratio > 0.5 ? `hsl(${20-ratio*20},90%,55%)` : `hsl(${210-ratio*120},80%,55%)`;
+  const row = document.createElement('div');
+  row.className='ti';
+  row.innerHTML = `<div class="ti-dot" style="width:${size}px;height:${size}px;background:${hue}"></div><div class="ti-name">${d.n}</div><div class="ti-c">${d.c}</div>`;
+  topList.appendChild(row);
+});
+</script>
+</body>
+</html>
